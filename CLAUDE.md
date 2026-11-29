@@ -240,6 +240,12 @@ Her hatadan sonra buraya yeni bir kural ekle.
 - Harfi Yaz'da p'nin kuyruğu tepsinin arkasında kalıyordu, b ve p'nin göbeği ters yöndeydi. Harf yolu değişince
   her düzeyde (1. düzey büyütülür) kuyruklu harfleri (p g ğ y j) de ekranda gör; yönler öğretmenin tablosuna uysun.
 
+- Safari'de (iPhone/iPad) tohum sulanamıyordu: Safari sürüklemeyi bazen "iptal" (touchcancel) diye bitirip parmağın yerini
+  0,0 veriyordu; şişe hedefi kaçırıp çantaya dönüyordu. İptalde işaretçi son yerinde kalır (oyun.js başı,
+  `Pointer.prototype.touchcancel`; bütün sahneler ve mini oyunlar). Sürükle-bırakı dokunmatik de dene:
+  `DOKUNMATIK=1 node araclar/dene.js ...` (kodda `TouchEvent` ile touchstart/touchmove/touchcancel). Şişe tohuma
+  bırakılıp damla yetmezse şişe sallanır, "Tohumu sulamak için iki damla gerekir..." söylenir.
+
 ## Bekleyen işler
 - Ekrandaki 10 uyarı ("Telefonu yan çevir" vb.) henüz kaydedilmedi (kayit.html'de duruyor).
 - iPhone'da efekt sesi düzeltmesinin (`iosSesiniAc`) öğretmenden onayı bekleniyor.
