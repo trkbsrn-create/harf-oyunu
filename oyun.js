@@ -2,8 +2,25 @@
 
 // Oyunun sürümü: her güncellemede (çekme isteği numarasıyla) artırılır. Karşılama
 // ekranının sağ üstünde görünür; öğretmen son güncellemenin gelip gelmediğini anlar.
-const SURUM = 213;
+const SURUM = 215;
 const TANRI_SIFRESI = "trkbsrn35"; // God mode şifresi (öğretmenin isteği; kodda açık, yalnızca çocukları durdurur)
+
+// Safari (iPhone/iPad) bir sürüklemeyi bazen "iptal" diye bitirir (touchcancel) ve parmağın kalktığı yeri
+// yanlış (çoğu zaman 0,0) verir; Phaser bunu bırakma sayar, şişe/tohum/parça hedefi kaçırıp geri döner.
+// İptalde işaretçi son bilinen yerinde kalır (bütün sahneler ve mini oyunlar için).
+Phaser.Input.Pointer.prototype.touchcancel = function (touch, event) {
+  this.buttons = 0;
+  this.event = event;
+  this.upElement = touch.target;
+  this.primaryDown = false;
+  this.upX = this.x;
+  this.upY = this.y;
+  this.upTime = event.timeStamp;
+  this.isDown = false;
+  this.wasTouch = true;
+  this.wasCanceled = true;
+  this.active = false;
+};
 
 const DUNYA_GENISLIK = 6400;
 // Dünya adadan uzun: altta iskele ve su tesisi için geniş deniz var. Ada, üstteki
@@ -251,6 +268,7 @@ const SU_ALTI_SOZLERI = [
   ["Damla şişene aktı! Tarlaya git, çantandaki şişeyle tohumu sula.", "Kabarcık şişene girdi! Tarlaya git, çantandaki şişeyle tohuma kabarcık ver."],
   ["tohumunu sula.", "tohumuna kabarcık ver."],
   ["damla kazan", "kabarcık kazan"],
+  ["Tohumu sulamak için iki damla gerekir.", "Tohuma iki kabarcık gerekir."],
 ];
 // 5. adada su ve damla, yıldız tozu olur
 const UZAY_SOZLERI = [
@@ -258,6 +276,7 @@ const UZAY_SOZLERI = [
   ["Damla şişene aktı! Tarlaya git, çantandaki şişeyle tohumu sula.", "Yıldız tozu şişene girdi! Tarlaya git, çantandaki şişeyle tohuma yıldız tozu ver."],
   ["tohumunu sula.", "tohumuna yıldız tozu ver."],
   ["damla kazan", "yıldız tozu kazan"],
+  ["Tohumu sulamak için iki damla gerekir.", "Tohuma iki yıldız tozu gerekir."],
 ];
 // Adaya göre söz (4. ada kabarcık, 5. ada yıldız tozu)
 function adaSozu(ada, soz) {
@@ -1782,6 +1801,15 @@ class AdaSahnesi extends Phaser.Scene {
     };
     const kare = this.sulanabilirKare(p.worldX, p.worldY);
     if (!kare) {
+      // Tohumun üstüne bırakıldı ama o harfin şişede yeterli damlası yok: şişe sallanır, söylenir
+      const tohum = this.tarlaKareleri.find((k) => k.ekili && k.asama < BUYUME_ASAMASI
+        && k.alan.contains(p.worldX, p.worldY));
+      if (tohum) {
+        this.tweens.add({ targets: t.kap, angle: { from: -12, to: 12 }, duration: 90, yoyo: true, repeat: 2,
+          onComplete: () => geriDon() });
+        Sesler.soyle(adaSozu(this.ada, "Tohumu sulamak için iki damla gerekir. Varile tekrar dokun, bir oyun daha oyna."));
+        return;
+      }
       geriDon();
       return;
     }
