@@ -3,6 +3,7 @@
 //   oyun: mini oyunun adı (kazma, hece-muzigi...), "menu" (Mini Games) ya da "ana" (karşılama)
 //   kod: bekleme bittikten sonra sahnede çalışır; s = sahne (ör. "s.ilerleme"), sonucu yazılır
 //   sonra_ms: koddan sonra ekran görüntüsüne kadar beklenecek süre (varsayılan 500)
+//   DOKUNMATIK=1: dokunmatik ekran gibi (telefon/tablet dokunuşları denemek için)
 // Kendi küçük sunucusunu açar, işi bitince kapatır. Çıktı: hatalar, söylenen sözler,
 // araclar/cikti/<oyun>.png ekran görüntüsü.
 // Kurulum (bir kez): npm install --prefix araclar --no-save playwright phaser@3.90.0
@@ -31,7 +32,7 @@ const sunucu = http.createServer((istek, cevap) => {
   const adres = `http://localhost:${sunucu.address().port}/`;
   const tarayici = await chromium.launch(fs.existsSync("/opt/pw-browsers/chromium")
     ? { executablePath: "/opt/pw-browsers/chromium" } : {});
-  const sayfa = await (await tarayici.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  const sayfa = await (await tarayici.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: !!process.env.DOKUNMATIK })).newPage();
   const hatalar = [];
   sayfa.on("pageerror", (e) => hatalar.push(e.message));
   sayfa.on("console", (m) => { if (m.type() === "error") hatalar.push("konsol: " + m.text()); });
