@@ -11,18 +11,86 @@ const PROFIL_EN_COK = 7; // ekranda 2 sıra x 4 kart ("+" kartı dahil)
 
 const Profil = {
   ANAHTAR: "harf-avcisi-profiller",
+  // Aynı verinin ikinci kopyası: ana kayıt bozulursa (okunamazsa) buradan geri gelir; boş sanılıp
+  // üstüne yazılmaz (profiller silinmiş görünüyordu)
+  YEDEK_ANAHTAR: "harf-avcisi-profiller-yedek",
   aktifId: null,
 
   oku() {
-    try {
-      const veri = JSON.parse(localStorage.getItem(this.ANAHTAR));
-      if (veri && veri.profiller) return veri;
-    } catch (e) { /* bozuk ya da kapalı */ }
+    for (const anahtar of [this.ANAHTAR, this.YEDEK_ANAHTAR]) {
+      try {
+        const veri = JSON.parse(localStorage.getItem(anahtar));
+        if (veri && veri.profiller) return veri;
+      } catch (e) { /* bozuk ya da kapalı */ }
+    }
     return { profiller: {} };
   },
 
   yaz(veri) {
-    try { localStorage.setItem(this.ANAHTAR, JSON.stringify(veri)); } catch (e) { /* gizli sekme */ }
+    const metin = JSON.stringify(veri);
+    try { localStorage.setItem(this.ANAHTAR, metin); } catch (e) { /* gizli sekme ya da yer yok */ }
+    try { localStorage.setItem(this.YEDEK_ANAHTAR, metin); } catch (e) { /* olmazsa olmasın */ }
+    this.kaliciIste();
+  },
+
+  // Tarayıcıdan bu sitenin verisini kendiliğinden silmemesini ister (yer azalınca ya da Safari'de
+  // bir süre girilmeyince silinebiliyordu). İzin tarayıcıya bağlı; sayfa başına bir kez sorulur.
+  kaliciIste() {
+    if (this.kaliciIstendi) return;
+    this.kaliciIstendi = true;
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    } catch (e) { /* desteklenmiyor */ }
+  },
+
+  // Veli için yedek dosyası: bütün profiller (karne ve oyunun kaldığı yer) bir dosyaya iner
+  yedekIndir() {
+    const veri = this.oku();
+    const blob = new Blob([JSON.stringify({ harfAvcisiYedek: 1, tarih: Date.now(), ...veri })],
+      { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `harf-avcisi-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  },
+
+  // Yedek dosyasındaki profiller geri yüklenir (bu cihazdakilerle birleşir; aynı profil yedektekiyle
+  // değişir). Kaç profil geldiyse onu döner; dosya yedek değilse -1.
+  yedekYukle(metin) {
+    let yedek;
+    try { yedek = JSON.parse(metin); } catch (e) { return -1; }
+    if (!yedek || !yedek.profiller || typeof yedek.profiller !== "object") return -1;
+    const veri = this.oku();
+    let sayi = 0;
+    for (const [id, p] of Object.entries(yedek.profiller)) {
+      if (!p || !p.hayvan || typeof p.ad !== "string") continue;
+      veri.profiller[id] = { harfler: {}, oyunlar: {}, ...p };
+      sayi++;
+    }
+    this.yaz(veri);
+    return sayi;
+  },
+
+  // Yedek dosyası seçtirir (veli), geri yükler; sonuç bitince(sayi) ile döner
+  yedekSec(bitince) {
+    const girdi = document.createElement("input");
+    girdi.type = "file";
+    girdi.accept = ".json,application/json";
+    girdi.style.display = "none";
+    girdi.onchange = () => {
+      const dosya = girdi.files && girdi.files[0];
+      girdi.remove();
+      if (!dosya) return;
+      const okuyucu = new FileReader();
+      okuyucu.onload = () => bitince(this.yedekYukle(String(okuyucu.result)));
+      okuyucu.onerror = () => bitince(-1);
+      okuyucu.readAsText(dosya);
+    };
+    document.body.appendChild(girdi);
+    girdi.click();
   },
 
   liste() {
@@ -347,12 +415,22 @@ class ProfilPaneli {
     d.on("pointerdown", (isaretci, x, y, olay) => {
       olay.stopPropagation(); // kart seçilmesin
       if (this.secici || this.adSoruluyor) return;
-      if (!window.confirm(`"${p.ad}" profili ve karnesi silinsin mi?`)) return;
-      Profil.sil(p.id);
-      this.ciz();
-      if (this.secince) this.secince(null);
+      this.profiliSil(p);
     });
     return d;
+  }
+
+  // Öğretmenin isteği (çocuklar "x"e basıp profillerini siliyordu): silmek için veli şifresi sorulur
+  async profiliSil(p) {
+    this.adSoruluyor = true;
+    const sifre = await metinSor("Profili silmek için veli şifresi", { sifre: true, enUzun: 20 });
+    const dogru = sifre !== null && sifre.toLocaleLowerCase("tr-TR") === VELI_SIFRESI;
+    const onay = dogru && await onaySor(`"${p.ad}" profili ve karnesi silinsin mi?`, { evet: "Sil", hayir: "Vazgeç" });
+    this.adSoruluyor = false;
+    if (!onay) return;
+    Profil.sil(p.id);
+    this.ciz();
+    if (this.secince) this.secince(null);
   }
 
   artiKarti(x, y) {
@@ -447,11 +525,26 @@ class KarneSahnesi extends Phaser.Scene {
     }
   }
 
-  create() {
+  create(veri) {
+    if (veri && veri.bilgi) this.time.delayedCall(100, () => this.bilgiVer(veri.bilgi));
     this.silOnay = false;
     this.icerik = null;
     this.add.tileSprite(0, 0, 1280, 720, "doku-kagit").setOrigin(0);
     this.geriDugmesi = this.dugme(1176, 48, "Geri", () => this.scene.start("KarsilamaSahnesi"));
+    // Yedek (öğretmenin isteği: tarayıcı bazen profilleri siliyordu): veli bütün profilleri dosyaya
+    // indirir, gerekirse geri yükler. Dosya seçme penceresi parmak kalkınca açılır (iPhone ister).
+    this.yedekDugmeleri = [
+      this.dugme(900, 650, "Yedeği indir", () => {}, 230),
+      this.dugme(1140, 650, "Yedeği yükle", () => {}, 230),
+    ];
+    this.yedekDugmeleri[0].on("pointerup", () => {
+      Profil.yedekIndir();
+      this.bilgiVer("Yedek dosyası indirildi. Saklayın.");
+    });
+    this.yedekDugmeleri[1].on("pointerup", () => Profil.yedekSec((sayi) => {
+      if (sayi < 0) { this.bilgiVer("Bu dosya bir yedek değil."); return; }
+      this.scene.restart({ bilgi: `${sayi} profil geri yüklendi.` });
+    }));
     const profiller = Profil.liste();
     if (!profiller.length) {
       doodleYazi(this, 640, 360, "Henüz profil yok", 48).setOrigin(0.5);
@@ -464,6 +557,15 @@ class KarneSahnesi extends Phaser.Scene {
       return kart;
     });
     this.goster(profiller[0].id);
+  }
+
+  // Ekranın altında kısa bir bilgi yazısı (birkaç saniye görünür)
+  bilgiVer(metin) {
+    if (this.bilgiYazisi) this.bilgiYazisi.destroy();
+    const t = this.bilgiYazisi = this.add.text(640, 590, metin, {
+      fontFamily: "Andika", fontSize: "26px", color: "#2b2b2b", backgroundColor: "#fff3b0", padding: { x: 14, y: 6 },
+    }).setOrigin(0.5).setDepth(10);
+    this.time.delayedCall(3500, () => t.destroy());
   }
 
   dugme(x, y, yazi, islem, en = 200) {
@@ -516,8 +618,8 @@ class KarneSahnesi extends Phaser.Scene {
     yazi(320, 500, "Zorlandığı oyunlar:", 24);
     yazi(560, 500, zor.length ? zor.join(", ") : "yok", 24, zor.length ? "#d9473a" : "#2b2b2b").setWordWrapWidth(680);
     // Düğmeler: karneyi resim olarak kaydet, profili sil (iki kez basınca)
-    kap.add(this.dugme(470, 650, "Karneyi kaydet", () => this.kaydet(p), 260));
-    const sil = this.dugme(800, 650, "Profili sil", () => {
+    kap.add(this.dugme(420, 650, "Karneyi kaydet", () => this.kaydet(p), 230));
+    const sil = this.dugme(660, 650, "Profili sil", () => {
       if (!this.silOnay) {
         this.silOnay = true;
         sil.list[1].setText("Emin misin?");
@@ -525,7 +627,7 @@ class KarneSahnesi extends Phaser.Scene {
       }
       Profil.sil(p.id);
       this.scene.restart();
-    }, 260);
+    }, 230);
     kap.add(sil);
   }
 
@@ -533,6 +635,7 @@ class KarneSahnesi extends Phaser.Scene {
   kaydet(p) {
     this.icerik.list.filter((n) => n.list).forEach((n) => n.setVisible(false)); // düğmeler resme girmesin
     this.geriDugmesi.setVisible(false);
+    this.yedekDugmeleri.forEach((d) => d.setVisible(false));
     this.game.renderer.snapshot((resim) => {
       const a = document.createElement("a");
       a.href = resim.src;
@@ -542,6 +645,7 @@ class KarneSahnesi extends Phaser.Scene {
       a.remove();
       this.icerik.list.forEach((n) => n.setVisible(true));
       this.geriDugmesi.setVisible(true);
+      this.yedekDugmeleri.forEach((d) => d.setVisible(true));
     });
   }
 }

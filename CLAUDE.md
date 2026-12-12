@@ -246,6 +246,11 @@ Her hatadan sonra buraya yeni bir kural ekle.
   `DOKUNMATIK=1 node araclar/dene.js ...` (kodda `TouchEvent` ile touchstart/touchmove/touchcancel). Şişe tohuma
   bırakılıp damla yetmezse şişe sallanır, "Tohumu sulamak için iki damla gerekir..." söylenir.
 
+- Öğrencilerin profilleri "silinmiş" görünüyordu: kartlardaki kırmızı "x" yalnızca "silinsin mi?" soruyordu (çocuk
+  "Tamam"a basıyordu); tarayıcı da site verisini silebiliyor. Profil silmek veli şifresi ister (`profiliSil`); profiller iki
+  kopya yazılır (`YEDEK_ANAHTAR`, ana bozulursa oradan okunur); `navigator.storage.persist()` istenir; karnede veli için
+  "Yedeği indir / Yedeği yükle" (dosya; sunucu yok). Profiller adrese bağlıdır: harfavcisi.net, www., deneme sitesi ayrı.
+
 ## Bekleyen işler
 - Ekrandaki 10 uyarı ("Telefonu yan çevir" vb.) henüz kaydedilmedi (kayit.html'de duruyor).
 - iPhone'da efekt sesi düzeltmesinin (`iosSesiniAc`) öğretmenden onayı bekleniyor.
